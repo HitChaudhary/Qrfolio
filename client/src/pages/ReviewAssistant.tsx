@@ -3,16 +3,19 @@ import {
   ArrowLeft,
   Check,
   ExternalLink,
-  Info,
+  Globe,
   QrCode,
   RotateCw,
   Sparkles,
-  Star,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { API_BASE, api } from "../lib/api";
-import { generateReviewDraft, getCategoryAttributes } from "../lib/reviewSuggestions";
+import {
+  generateReviewDraft,
+  getCategoryAttributes,
+  type ReviewLanguage,
+} from "../lib/reviewSuggestions";
 import { QrfolioIconMark } from "../components/QrfolioLogo";
 import type { PublicLink, PublicProfileData } from "../lib/types";
 
@@ -21,6 +24,8 @@ type State =
   | { status: "ok"; data: PublicProfileData; link: PublicLink }
   | { status: "notfound"; message?: string }
   | { status: "error" };
+
+const isSafeHref = (url: string) => /^(https?:|tel:|mailto:)/i.test(url);
 
 export default function ReviewAssistant() {
   const { slug, linkId } = useParams();
@@ -76,7 +81,7 @@ export default function ReviewAssistant() {
 
   useEffect(() => {
     if (state.status === "ok") {
-      document.title = `Review Assistant - ${state.data.businessName} | QrFolio`;
+      document.title = `Share Experience - ${state.data.businessName} | QrFolio`;
     }
     return () => {
       document.title = "QrFolio - Smart Dynamic QR Portfolios";
@@ -156,30 +161,88 @@ function AssistantView({
 
   const [selectedAttrs, setSelectedAttrs] = useState<string[]>([]);
   const [customHighlight, setCustomHighlight] = useState<string>("");
+  const [betterFeedback, setBetterFeedback] = useState<string>("");
+  const [language, setLanguage] = useState<ReviewLanguage>("English");
+
   const [draft, setDraft] = useState<string>("");
   const [prevTemplateIndex, setPrevTemplateIndex] = useState<number>(-1);
-  const [copied, setCopied] = useState<boolean>(false);
-  const [copyFeedback, setCopyFeedback] = useState<string>("");
-  const [showRedirectNotice, setShowRedirectNotice] = useState<boolean>(false);
+  const [suggestionCount, setSuggestionCount] = useState<number>(0);
 
-  // Helper to re-generate draft with current state
-  function updateDraft(attrs: string[], highlight: string, prevIdx: number) {
+  const [copied, setCopied] = useState<boolean>(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) {
+        clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Check if customer has selected at least one tag or typed a personal mention
+  const hasInput = selectedAttrs.length > 0 || customHighlight.trim().length > 0;
+
+  // Helper to re-generate draft via Gemini endpoint with local fallback
+  async function updateDraft(
+    attrs: string[],
+    highlight: string,
+    prevIdx: number,
+    lang: ReviewLanguage
+  ) {
+    if (attrs.length === 0 && !highlight.trim()) {
+      setDraft("");
+      return;
+    }
+
+    const langKey =
+      lang === "Hinglish"
+        ? "hinglish"
+        : lang === "Gujarati"
+        ? "gujarati"
+        : lang === "Hindi"
+        ? "hindi"
+        : "en";
+
+    try {
+      const res = await api.post<{ draft: string }>("/public/review-draft", {
+        businessName,
+        category,
+        "city/area": data.location || "",
+        profileId: data.profileId,
+        slug,
+        selectedTags: attrs,
+        personalMention: highlight.trim(),
+        improvementNote: betterFeedback.trim(),
+        language: langKey,
+      });
+      if (res.data?.draft) {
+        setDraft(res.data.draft);
+        setCopied(false);
+        return;
+      }
+    } catch (err) {
+      // Silent fallback
+    }
+
     const { draft: newDraft, templateIndex } = generateReviewDraft({
       businessName,
       category,
       selectedAttributes: attrs,
       customHighlight: highlight,
       previousIndex: prevIdx,
+      language: lang,
     });
     setDraft(newDraft);
     setPrevTemplateIndex(templateIndex);
     setCopied(false);
   }
 
-  // Generate initial draft on mount or when category/name changes
-  useEffect(() => {
-    updateDraft([], "", -1);
-  }, [businessName, category]);
+  function handleLanguageChange(newLang: ReviewLanguage) {
+    setLanguage(newLang);
+    if (hasInput) {
+      updateDraft(selectedAttrs, customHighlight, prevTemplateIndex, newLang);
+    }
+  }
 
   function toggleAttribute(attr: string) {
     const updated = selectedAttrs.includes(attr)
@@ -187,11 +250,31 @@ function AssistantView({
       : [...selectedAttrs, attr];
 
     setSelectedAttrs(updated);
-    updateDraft(updated, customHighlight, prevTemplateIndex);
+    if (updated.length > 0 || customHighlight.trim()) {
+      updateDraft(updated, customHighlight, prevTemplateIndex, language);
+    } else {
+      setDraft("");
+    }
   }
 
   function handleGenerateAnother() {
-    updateDraft(selectedAttrs, customHighlight, prevTemplateIndex);
+    if (!hasInput || suggestionCount >= 3) return;
+    setSuggestionCount((prev) => prev + 1);
+    updateDraft(selectedAttrs, customHighlight, prevTemplateIndex, language);
+  }
+
+  // Send feedback & language to server
+  function sendFeedbackToServer() {
+    api
+      .post("/public/review-feedback", {
+        slug,
+        profileId: data.profileId,
+        feedback: betterFeedback.trim(),
+        language,
+      })
+      .catch((err) => {
+        console.error("Feedback submit error:", err);
+      });
   }
 
   function copyFallback(text: string): boolean {
@@ -213,68 +296,34 @@ function AssistantView({
     }
   }
 
-  function handleWriteReview() {
-    // 1. Generate / ensure review draft using existing generator & keywords
-    let textToCopy = draft.trim();
-    if (!textToCopy) {
-      const { draft: newDraft, templateIndex } = generateReviewDraft({
-        businessName,
-        category,
-        selectedAttributes: selectedAttrs,
-        customHighlight,
-        previousIndex: prevTemplateIndex,
-      });
-      textToCopy = newDraft;
-      setDraft(newDraft);
-      setPrevTemplateIndex(templateIndex);
-    }
+  function handleCopyAndOpenGoogle() {
+    const textToCopy = draft.trim();
+    if (!textToCopy) return;
 
-    // 2. Perform clipboard copy directly within the click gesture
-    let copiedOk = false;
+    // 1. Copy current text (with fallback)
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard
-        .writeText(textToCopy)
-        .then(() => {
-          setCopied(true);
-          setCopyFeedback("Review copied! Paste it on Google.");
-        })
-        .catch(() => {
-          const fallbackOk = copyFallback(textToCopy);
-          if (fallbackOk) {
-            setCopied(true);
-            setCopyFeedback("Review copied! Paste it on Google.");
-          } else {
-            setCopied(false);
-            setCopyFeedback("Could not copy automatically. Please copy the review text below manually.");
-            const textareaEl = document.querySelector<HTMLTextAreaElement>("textarea");
-            if (textareaEl) {
-              textareaEl.focus();
-              textareaEl.select();
-            }
-          }
-        });
-      copiedOk = true;
+      navigator.clipboard.writeText(textToCopy).catch(() => {
+        copyFallback(textToCopy);
+      });
     } else {
-      copiedOk = copyFallback(textToCopy);
+      copyFallback(textToCopy);
     }
 
-    if (copiedOk) {
-      setCopied(true);
-      setCopyFeedback("Review copied! Paste it on Google.");
-    } else {
-      setCopied(false);
-      setCopyFeedback("Could not copy automatically. Please copy the review text below manually.");
-      const textareaEl = document.querySelector<HTMLTextAreaElement>("textarea");
-      if (textareaEl) {
-        textareaEl.focus();
-        textareaEl.select();
-      }
-    }
-
-    // 3. Automatically open business's Google Review link in a new tab
-    setShowRedirectNotice(true);
+    // 2. Open business's Google review link synchronously in click handler
     const targetUrl = `${API_BASE}/go/${data.profileId}/${link.id}`;
     window.open(targetUrl, "_blank", "noopener,noreferrer");
+
+    // Send feedback & language to server in background
+    sendFeedbackToServer();
+
+    // 3. Change button text to "Copied! Paste it in Google" for 3 seconds, then reset
+    setCopied(true);
+    if (copyTimerRef.current) {
+      clearTimeout(copyTimerRef.current);
+    }
+    copyTimerRef.current = setTimeout(() => {
+      setCopied(false);
+    }, 3000);
   }
 
   return (
@@ -287,8 +336,8 @@ function AssistantView({
         >
           <ArrowLeft size={13} /> Back to {businessName}
         </Link>
-        <span className="inline-flex items-center gap-1 text-[11px] font-black uppercase tracking-wider text-slate-900 bg-[#d4f04d] px-3 py-1 rounded-full shadow-2xs">
-          <Star size={11} className="fill-slate-950" /> 5★ Review Booster
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-900 bg-[#d4f04d] px-3 py-1 rounded-full shadow-2xs">
+          <Sparkles size={11} className="text-slate-950" /> Review Assistant
         </span>
       </div>
 
@@ -319,10 +368,35 @@ function AssistantView({
         </div>
 
         <div className="pt-2.5 border-t border-slate-100">
-          <h2 className="text-base font-bold text-slate-950">Help write your 5-star review</h2>
+          <h2 className="text-base font-bold text-slate-950">Share your experience</h2>
           <p className="text-xs text-slate-500 mt-0.5 max-w-xs mx-auto">
-            Choose what you liked below. Your review includes natural Google local search keywords to help others find {businessName}.
+            Pick what stood out and add details in your own words. Edit the draft before posting.
           </p>
+        </div>
+      </div>
+
+      {/* Language Selector */}
+      <div className="rounded-3xl border border-slate-200/90 bg-white p-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+            <Globe size={13} className="text-slate-500" /> Review Language
+          </span>
+          <div className="inline-flex flex-wrap gap-1 rounded-2xl bg-slate-100 p-1 border border-slate-200/70">
+            {(["English", "Hinglish", "Gujarati", "Hindi"] as const).map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => handleLanguageChange(lang)}
+                className={`px-3 py-1 text-xs font-bold rounded-xl transition-all cursor-pointer ${
+                  language === lang
+                    ? "bg-slate-950 text-white shadow-2xs"
+                    : "text-slate-600 hover:text-slate-950 hover:bg-white/60"
+                }`}
+              >
+                {lang === "Gujarati" ? "ગુજરાતી" : lang === "Hindi" ? "हिंदी" : lang}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -336,9 +410,13 @@ function AssistantView({
             <button
               onClick={() => {
                 setSelectedAttrs([]);
-                updateDraft([], customHighlight, prevTemplateIndex);
+                if (customHighlight.trim()) {
+                  updateDraft([], customHighlight, prevTemplateIndex, language);
+                } else {
+                  setDraft("");
+                }
               }}
-              className="text-[11px] font-bold text-rose-600 hover:underline"
+              className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
             >
               Clear all
             </button>
@@ -367,7 +445,7 @@ function AssistantView({
         </div>
       </div>
 
-      {/* Optional Personal Note / Specific highlight for SEO */}
+      {/* Optional Personal Note / Specific highlight */}
       <div className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-2.5">
         <div className="flex items-center justify-between">
           <label htmlFor="custom-highlight" className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
@@ -379,9 +457,13 @@ function AssistantView({
               type="button"
               onClick={() => {
                 setCustomHighlight("");
-                updateDraft(selectedAttrs, "", prevTemplateIndex);
+                if (selectedAttrs.length > 0) {
+                  updateDraft(selectedAttrs, "", prevTemplateIndex, language);
+                } else {
+                  setDraft("");
+                }
               }}
-              className="text-[11px] font-bold text-slate-400 hover:text-slate-600"
+              className="text-[11px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
             >
               Clear
             </button>
@@ -394,98 +476,136 @@ function AssistantView({
           onChange={(e) => {
             const val = e.target.value;
             setCustomHighlight(val);
-            updateDraft(selectedAttrs, val, prevTemplateIndex);
+            if (val.trim() || selectedAttrs.length > 0) {
+              updateDraft(selectedAttrs, val, prevTemplateIndex, language);
+            } else {
+              setDraft("");
+            }
           }}
           placeholder="e.g. cold brew coffee, hair spa, Indiranagar branch, Rahul's service..."
           className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-950 focus:outline-hidden focus:bg-white transition-colors"
         />
-        <div className="flex items-center justify-between text-[11px] text-slate-400">
-          <span>Mentioning specific items or locations boosts Google Maps ranking</span>
-          <span className="font-bold text-emerald-600">Local SEO Ready</span>
-        </div>
+        <p className="text-[11px] text-slate-400">
+          Specific details make your review more useful to others.
+        </p>
+      </div>
+
+      {/* Optional Improvement Feedback Field */}
+      <div className="rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs space-y-2.5">
+        <label htmlFor="improvement-feedback" className="text-[11px] font-bold uppercase tracking-wider text-slate-600 flex items-center justify-between">
+          <span>Anything that could be better?</span>
+          <span className="text-[10px] lowercase font-normal text-slate-400">(optional)</span>
+        </label>
+        <textarea
+          id="improvement-feedback"
+          rows={2}
+          value={betterFeedback}
+          onChange={(e) => setBetterFeedback(e.target.value)}
+          placeholder="Share private feedback directly with the owner..."
+          className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-950 focus:outline-hidden focus:bg-white resize-y transition-colors"
+        />
+        <p className="text-[11px] text-slate-400">
+          This feedback is shared directly with the owner and is not posted to Google.
+        </p>
       </div>
 
       {/* Review Suggestion Card */}
       <div className="rounded-3xl border-2 border-slate-900 bg-white p-5 shadow-sm space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-black uppercase tracking-wider text-slate-950 flex items-center gap-1.5">
-            <Sparkles size={13} className="text-[#d4f04d]" /> Human Review Copy
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-            Top Search Keywords Included
+            <Sparkles size={13} className="text-[#d4f04d]" /> Suggested draft
           </span>
         </div>
 
-        <div className="relative">
-          <textarea
-            rows={5}
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              setCopied(false);
-            }}
-            placeholder="Your review draft will appear here..."
-            className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs sm:text-sm text-slate-900 leading-relaxed focus:border-slate-950 focus:outline-hidden focus:bg-white resize-y"
-          />
-        </div>
+        {!hasInput ? (
+          <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-xs sm:text-sm text-slate-500 font-medium">
+            Pick what you liked or add a detail to get a draft.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="relative">
+              <textarea
+                rows={5}
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setCopied(false);
+                }}
+                placeholder="Your review draft will appear here..."
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs sm:text-sm text-slate-900 leading-relaxed focus:border-slate-950 focus:outline-hidden focus:bg-white resize-y"
+              />
+            </div>
+            <p className="text-[11px] text-slate-500">
+              Edit this so it reflects your real experience. You post it from your own Google account.
+            </p>
+          </div>
+        )}
 
         {/* Suggestion Action Row */}
-        <div className="flex items-center justify-between pt-1">
-          <button
-            type="button"
-            onClick={handleGenerateAnother}
-            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 hover:text-slate-950 transition-colors cursor-pointer"
-          >
-            <RotateCw size={13} className="text-slate-500" /> New Suggestion
-          </button>
-          <span className="text-[11px] text-slate-400 font-medium">
-            Personalized for {businessName}
-          </span>
-        </div>
+        {hasInput && (
+          <div className="space-y-2 pt-1 border-t border-slate-100">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                disabled={suggestionCount >= 3}
+                onClick={handleGenerateAnother}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
+                  suggestionCount >= 3
+                    ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed"
+                    : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-950 cursor-pointer"
+                }`}
+              >
+                <RotateCw size={13} className="text-slate-500" /> New Suggestion
+              </button>
+              <span className="text-[11px] text-slate-400 font-medium">
+                Personalized for {businessName}
+              </span>
+            </div>
+
+            {suggestionCount >= 3 && (
+              <p className="text-xs text-amber-800 bg-amber-50 rounded-xl px-3 py-2 border border-amber-200 font-medium">
+                Edit the draft above in your own words.
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Primary Action: Combined ⭐ Copy & Give Review */}
-      <div className="rounded-3xl border-2 border-slate-900 bg-white p-5 shadow-sm space-y-3.5">
+      {/* Primary Action: Copy & open Google review */}
+      <div className="rounded-3xl border-2 border-slate-900 bg-white p-5 shadow-sm space-y-3">
         <button
           type="button"
-          onClick={handleWriteReview}
-          className="w-full inline-flex items-center justify-center gap-2.5 rounded-full bg-slate-950 px-6 py-4 text-sm sm:text-base font-black text-white shadow-lg hover:bg-slate-900 active:scale-95 transition-all cursor-pointer group"
+          disabled={!draft.trim()}
+          onClick={handleCopyAndOpenGoogle}
+          className={`w-full inline-flex items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm sm:text-base font-bold transition-all shadow-md ${
+            !draft.trim()
+              ? "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none"
+              : "bg-slate-950 text-white hover:bg-slate-900 active:scale-98 cursor-pointer group"
+          }`}
         >
-          <Star size={18} className="fill-[#b8de20] text-[#b8de20] group-hover:scale-110 transition-transform shrink-0" aria-hidden="true" />
-          <span>Copy & Give Review</span>
-          <ExternalLink size={16} className="text-slate-400 group-hover:text-white transition-colors" />
+          {copied ? (
+            <>
+              <Check size={18} className="text-[#d4f04d]" />
+              <span>Copied! Paste it in Google</span>
+            </>
+          ) : (
+            <>
+              <span>Copy & open Google review</span>
+              <ExternalLink
+                size={16}
+                className={
+                  !draft.trim()
+                    ? "text-slate-400"
+                    : "text-slate-400 group-hover:text-white transition-colors"
+                }
+              />
+            </>
+          )}
         </button>
 
-        {copyFeedback && (
-          <p
-            role="alert"
-            className={`text-xs font-bold rounded-xl p-3 text-center transition-all animate-fade-in ${
-              copied
-                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                : "bg-amber-50 text-amber-800 border border-amber-200"
-            }`}
-          >
-            {copyFeedback}
-          </p>
-        )}
-
-        <div className="rounded-2xl bg-slate-50 p-3.5 border border-slate-200 text-xs text-slate-600 space-y-1.5">
-          <div className="flex items-center gap-1.5 font-bold text-slate-950">
-            <Info size={14} className="text-slate-500 shrink-0" />
-            <span>How it works:</span>
-          </div>
-          <ol className="list-decimal list-inside space-y-1 text-slate-600 pl-1 leading-relaxed text-[11px]">
-            <li>Tap <strong>Copy & Give Review</strong>.</li>
-            <li>Your review is copied automatically & Google opens in a new tab.</li>
-            <li>Select 5 stars and paste your review!</li>
-          </ol>
-        </div>
-
-        {showRedirectNotice && (
-          <div className="p-3 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-2xl animate-fade-in">
-            Google Reviews opened in a new tab. Paste your copied review and select 5 stars!
-          </div>
-        )}
+        <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+          Your draft is copied. Paste it, adjust the stars, and post from your own Google account.
+        </p>
       </div>
     </div>
   );

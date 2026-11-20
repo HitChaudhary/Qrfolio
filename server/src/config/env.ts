@@ -15,6 +15,7 @@ export const env = {
   mongoUri: get("MONGODB_URI"),
   clientUrl: get("CLIENT_URL") || "http://localhost:5173",
   jwtSecret: get("JWT_SECRET"),
+  geminiApiKey: get("GEMINI_API_KEY") || get("GOOGLE_API_KEY"),
   analyticsTz: get("ANALYTICS_TIMEZONE") || "UTC",
   // Only used by the create-admin script
   adminEmail: get("ADMIN_EMAIL"),

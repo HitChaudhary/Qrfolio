@@ -118,7 +118,6 @@ export function getCategoryAttributes(category: string): string[] {
   if (category && CATEGORY_ATTRIBUTES[category]) {
     return CATEGORY_ATTRIBUTES[category];
   }
-  // Fallback match by partial name or "Other"
   const matchedKey = Object.keys(CATEGORY_ATTRIBUTES).find((k) =>
     category.toLowerCase().includes(k.toLowerCase()) || k.toLowerCase().includes(category.toLowerCase())
   );
@@ -240,28 +239,24 @@ export function getCategorySeoInfo(category: string): CategorySeoInfo {
   return CATEGORY_SEO_INFO["Other"];
 }
 
-function formatCustomHighlight(custom?: string): string {
+export type ReviewLanguage = "English" | "Hinglish" | "Gujarati" | "Hindi";
+
+function formatCustomHighlight(custom?: string, lang: ReviewLanguage = "English"): string {
   if (!custom || !custom.trim()) return "";
   const cleaned = custom.trim().replace(/^[,.\s]+|[,.\s]+$/g, "");
   if (!cleaned) return "";
-  return `Special mention for the ${cleaned}—absolutely loved it! `;
-}
 
-// Natural, human-sounding neutral 5-star reviews with local SEO search keywords
-const NEUTRAL_TEMPLATES: ((name: string, seo: CategorySeoInfo, extra: string) => string)[] = [
-  (name, seo, extra) =>
-    `Hands down one of the best ${seo.plural} in town! Visited ${name} and had an amazing experience from start to finish. The team was super welcoming, the place was spotless, and the service was quick. ${extra}Easily a 5-star recommendation for anyone in the area!`,
-  (name, seo, extra) =>
-    `If you're looking for a top-rated ${seo.singular} around here, ${name} is definitely the place to go. Welcoming atmosphere, prompt service, and genuinely great value for money. ${extra}Will definitely be a regular customer from now on. Highly recommended!`,
-  (name, seo, extra) =>
-    `Really impressed with my visit to ${name}! Easily one of the top ${seo.localQuery}. Staff was courteous, everything was organized, and the whole experience was smooth. ${extra}10/10, definitely worth visiting!`,
-  (name, seo, extra) =>
-    `Came across ${name} recently and it truly exceeded expectations. Hands down one of my favorite ${seo.plural} around. Great hospitality, fair pricing, and top quality. ${extra}Definitely giving 5 stars and telling friends and family about this place!`,
-  (name, seo, extra) =>
-    `Such a wonderful experience at ${name}! By far one of the best ${seo.plural} in the area if you want dependable quality and friendly service. ${extra}Everything was handled with so much care. Don't hesitate to check them out!`,
-  (name, seo, extra) =>
-    `Had a fantastic visit to ${name} today. Super clean, polite staff, and top notch service throughout. Honestly one of the best ${seo.plural} in town. ${extra}5 stars all the way!`,
-];
+  if (lang === "Hinglish") {
+    return `Khaaskar ${cleaned} sach me kaafi accha laga! `;
+  }
+  if (lang === "Gujarati") {
+    return `ખાસ કરીને ${cleaned} ખૂબ જ સરસ રહ્યું! `;
+  }
+  if (lang === "Hindi") {
+    return `विशेष रूप से ${cleaned} वास्तव में बहुत बढ़िया था! `;
+  }
+  return `Special mention for the ${cleaned}—loved it! `;
+}
 
 export interface TemplateOptions {
   businessName: string;
@@ -269,89 +264,91 @@ export interface TemplateOptions {
   selectedAttributes: string[];
   customHighlight?: string;
   previousIndex?: number;
+  language?: ReviewLanguage;
 }
 
-// Natural, human-sounding attribute reviews with high-ranking Google local search keywords
-const ATTRIBUTE_TEMPLATES: ((
-  n: string,
-  f: string,
-  a1: string,
-  rest: string,
-  seo: CategorySeoInfo,
-  extra: string
-) => string)[] = [
-  // 0: Warm & Local Top Pick
+// English templates (Strictly NO mentions of 5 stars)
+const EN_TEMPLATES: ((n: string, f: string, a1: string, rest: string, seo: CategorySeoInfo, extra: string) => string)[] = [
   (n, f, _a1, _rest, seo, extra) =>
-    `Honestly one of the best ${seo.plural} in town! Visited ${n} today and the ${f} was absolutely top tier. Super courteous team, great ambiance, and prompt service. ${extra}Hands down a 5-star experience, highly recommend to anyone in the area!`,
-
-  // 1: Conversational & Search Intent ("If you're looking for...")
+    `Honestly one of the best ${seo.plural} in town! Visited ${n} today and the ${f} was top tier. Super courteous team, great ambiance, and prompt service. ${extra}Highly recommend to anyone in the area!`,
   (n, _f, a1, rest, seo, extra) =>
     rest
-      ? `If you're looking for a top-rated ${seo.singular} in the area, ${n} is easily the go-to spot! The ${a1} really stood out, and the ${rest} made the visit even better. Friendly staff and top-notch service all around. ${extra}Definitely giving 5 stars!`
-      : `If you're looking for a top-rated ${seo.singular} in the area, ${n} is easily the go-to spot! The ${a1} really stood out. Friendly staff and top-notch service all around. ${extra}Definitely giving 5 stars!`,
-
-  // 2: Local Recommendation & Value Focus
+      ? `If you're looking for a great ${seo.singular} in the area, ${n} is definitely the place to go. The ${a1} really stood out, and the ${rest} made the visit even better. Friendly staff and excellent service. ${extra}Definitely worth visiting!`
+      : `If you're looking for a great ${seo.singular} in the area, ${n} is definitely the place to go. The ${a1} really stood out. Friendly staff and excellent service. ${extra}Definitely worth visiting!`,
   (n, f, _a1, _rest, seo, extra) =>
-    `Came by ${n} and was thoroughly impressed. By far one of the top ${seo.localQuery}. What really stood out was the ${f}—everything was clean, well managed, and worth every rupee. ${extra}Will definitely be coming back again soon!`,
-
-  // 3: Enthusiastic 10/10 with Special Shoutout
+    `Came by ${n} and was thoroughly impressed. By far one of the top ${seo.localQuery}. What really stood out was the ${f}—everything was clean, well managed, and great value. ${extra}Will definitely be coming back again soon!`,
   (n, f, _a1, _rest, seo, extra) =>
     `Such an awesome experience at ${n}! Special shoutout for the ${f}—it definitely set a high benchmark. Easily one of the best ${seo.plural} around here. Super friendly people and fast service. ${extra}10/10 recommended!`,
-
-  // 4: Genuine & Neighborhood Favorite
   (n, _f, a1, rest, seo, extra) =>
     rest
-      ? `Stopped by ${n} and had a genuinely fantastic time. Loved the ${a1}, and the team really delivered on the ${rest}. Easily one of the most reliable ${seo.plural} in the neighborhood. ${extra}Keep up the great work guys!`
-      : `Stopped by ${n} and had a genuinely fantastic time. The ${a1} was totally on point and the hospitality was excellent. Easily one of the most reliable ${seo.plural} in the neighborhood. ${extra}Keep up the great work guys!`,
-
-  // 5: Consistent Quality & 5 Stars
+      ? `Stopped by ${n} and had a genuinely fantastic time. Loved the ${a1}, and the team really delivered on the ${rest}. Easily one of the most reliable ${seo.plural} in the neighborhood. ${extra}Keep up the great work!`
+      : `Stopped by ${n} and had a genuinely fantastic time. The ${a1} was totally on point and the hospitality was excellent. Easily one of the most reliable ${seo.plural} in the neighborhood. ${extra}Keep up the great work!`,
   (n, f, _a1, _rest, seo, extra) =>
-    `One of the best ${seo.plural} in town without question! The ${f} at ${n} was consistently top quality. Super helpful team, welcoming vibe, and great attention to detail. ${extra}A solid 5-star place in the area!`,
+    `One of the best ${seo.plural} in town without question! The ${f} at ${n} was consistently top quality. Super helpful team, welcoming vibe, and great attention to detail. ${extra}A solid recommendation in the area!`,
+];
 
-  // 6: Smooth Experience & Top Recommendation
-  (n, _f, a1, rest, seo, extra) =>
+// Hinglish templates
+const HINGLISH_TEMPLATES: ((n: string, f: string, a1: string, rest: string, seo: CategorySeoInfo, extra: string) => string)[] = [
+  (n, f, _a1, _rest, _seo, extra) =>
+    `Bahut hi badhiya experience raha ${n} me! Yaha ki ${f} sach me lajawab thi. Staff ka nature bhi kaafi polite aur helpful hai. ${extra}Jarur visit karein, highly recommended!`,
+  (n, _f, a1, rest, _seo, extra) =>
     rest
-      ? `Had a super smooth visit to ${n}. Particularly impressed with the ${a1}, and also really appreciated the ${rest}. Hands down one of the best ${seo.localQuery}. ${extra}Don't think twice before visiting—top quality all the way!`
-      : `Had a super smooth visit to ${n}. Particularly impressed with the ${a1}. Hands down one of the best ${seo.localQuery}. ${extra}Don't think twice before visiting—top quality all the way!`,
+      ? `Agar aap ek acchi jagah dhundh rahe hain toh ${n} best option hai. Yaha ka ${a1} sach me standout tha aur ${rest} bhi kaafi accha raha. ${extra}Total value for money experience!`
+      : `Agar aap ek acchi jagah dhundh rahe hain toh ${n} best option hai. Yaha ka ${a1} sach me standout tha. Hospitality bahut acchi hai. ${extra}Total value for money experience!`,
+  (n, f, _a1, _rest, _seo, extra) =>
+    `${n} me visit karke kaafi maza aaya. Cleanliness, timely service aur ${f} sab kuch best tha. ${extra}Definitely friends aur family ke sath wapas aayenge!`,
+  (n, f, _a1, _rest, _seo, extra) =>
+    `First time ${n} gaye the aur sach me expect se bhi behtar laga. ${f} was totally on point. Super fast service and courteous team. ${extra}Must visit place!`,
+];
 
-  // 7: Exceeded Expectations & High Standard
-  (n, f, _a1, _rest, seo, extra) =>
-    `Very satisfied with my experience at ${n}! The ${f} definitely exceeded expectations. Easily ranks among the top ${seo.plural} in the area for both quality and customer care. ${extra}Prompt service, fair pricing, and courteous staff. Highly recommended!`,
+// Gujarati templates
+const GUJARATI_TEMPLATES: ((n: string, f: string, a1: string, rest: string, seo: CategorySeoInfo, extra: string) => string)[] = [
+  (n, f, _a1, _rest, _seo, extra) =>
+    `${n} ની મુલાકાત ખૂબ જ સરસ રહી! ખાસ કરીને અહીંની ${f} એકદમ શ્રેષ્ઠ હતી. સ્ટાફ ખૂબ જ નમ્ર અને મદદગાર છે. ${extra}ચોક્કસ મુલાકાત લેવા જેવી ઉત્તમ જગ્યા છે!`,
+  (n, _f, a1, rest, _seo, extra) =>
+    rest
+      ? `જો તમે કોઈ ઉત્તમ જગ્યા શોધી રહ્યા હોવ, તો ${n} શ્રેષ્ઠ વિકલ્પ છે. અહીંનું ${a1} અને ${rest} બંને ખૂબ જ ગમ્યા. ${extra}પૈસા વસૂલ અનુભવ રહ્યો. ખૂબ ખૂબ ભલામણ!`
+      : `જો તમે કોઈ ઉત્તમ જગ્યા શોધી રહ્યા હોવ, તો ${n} શ્રેષ્ઠ વિકલ્પ છે. અહીંનું ${a1} ખરેખર બહુ સરસ હતું. ${extra}પૈસા વસૂલ અનુભવ રહ્યો. ખૂબ ખૂબ ભલામણ!`,
+  (n, f, _a1, _rest, _seo, extra) =>
+    `${n} ખાતેનો અમારો અનુભવ ઘણો ઉત્તમ રહ્યો. અહીંની સુવિધા, સ્વચ્છતા અને ${f} બધું જ સરસ હતું. ${extra}ચોક્કસ ફરીથી મુલાકાત લઈશું!`,
+];
 
-  // 8: Local Go-To & First-Time Visitor
-  (n, f, _a1, _rest, seo, extra) =>
-    `First time visiting ${n} and I was completely blown away! The ${f} was top notch, and the staff made sure everything was smooth and comfortable. Truly one of the best ${seo.plural} around here. ${extra}Will definitely be recommending this to everyone!`,
+// Hindi templates
+const HINDI_TEMPLATES: ((n: string, f: string, a1: string, rest: string, seo: CategorySeoInfo, extra: string) => string)[] = [
+  (n, f, _a1, _rest, _seo, extra) =>
+    `${n} में बहुत ही शानदार अनुभव रहा! विशेष रूप से यहाँ की ${f} बेहद सराहनीय थी। स्टाफ का व्यवहार बहुत विनम्र और सेवा उत्तम थी। ${extra}अवश्य पधारें, अत्यधिक अनुशंसित!`,
+  (n, _f, a1, rest, _seo, extra) =>
+    rest
+      ? `यदि आप एक बेहतरीन जगह की तलाश में हैं, तो ${n} सबसे उपयुक्त विकल्प है। यहाँ की ${a1} और ${rest} दोनों बहुत अच्छी लगीं। ${extra}पूरा पैसा वसूल अनुभव रहा!`
+      : `यदि आप एक बेहतरीन जगह की तलाश में हैं, तो ${n} सबसे उपयुक्त विकल्प है। यहाँ की ${a1} वास्तव में बहुत अच्छी लगी। ${extra}पूरा पैसा वसूल अनुभव रहा!`,
+  (n, f, _a1, _rest, _seo, extra) =>
+    `${n} में आकर बहुत खुशी हुई। यहाँ का माहौल, स्वच्छता और ${f} सभी कुछ बहुत बढ़िया था। ${extra}मित्रों और परिवार के साथ जाने के लिए एक उत्तम स्थान!`,
 ];
 
 export function generateReviewDraft(options: TemplateOptions): { draft: string; templateIndex: number } {
   const name = options.businessName.trim() || "this business";
   const attrs = options.selectedAttributes;
   const prev = options.previousIndex ?? -1;
+  const lang = options.language || "English";
   const seo = getCategorySeoInfo(options.category);
-  const extra = formatCustomHighlight(options.customHighlight);
+  const extra = formatCustomHighlight(options.customHighlight, lang);
 
-  if (attrs.length === 0) {
-    const total = NEUTRAL_TEMPLATES.length;
-    let nextIndex = Math.floor(Math.random() * total);
-    if (nextIndex === prev && total > 1) {
-      nextIndex = (nextIndex + 1) % total;
-    }
-    return {
-      draft: NEUTRAL_TEMPLATES[nextIndex](name, seo, extra),
-      templateIndex: nextIndex,
-    };
-  }
-
-  const formatted = formatAttributesList(attrs);
-  const firstAttr = attrs[0].toLowerCase();
+  // If no attributes selected, use the custom highlight or fallback note
+  const formatted = attrs.length > 0 ? formatAttributesList(attrs) : (options.customHighlight?.trim() || "overall experience");
+  const firstAttr = attrs.length > 0 ? attrs[0].toLowerCase() : formatted;
   const restAttrs = attrs.length > 1 ? formatAttributesList(attrs.slice(1)) : "";
 
-  const total = ATTRIBUTE_TEMPLATES.length;
+  let templateList = EN_TEMPLATES;
+  if (lang === "Hinglish") templateList = HINGLISH_TEMPLATES;
+  else if (lang === "Gujarati") templateList = GUJARATI_TEMPLATES;
+  else if (lang === "Hindi") templateList = HINDI_TEMPLATES;
+
+  const total = templateList.length;
   let nextIndex = Math.floor(Math.random() * total);
   if (nextIndex === prev && total > 1) {
     nextIndex = (nextIndex + 1) % total;
   }
 
-  const draft = ATTRIBUTE_TEMPLATES[nextIndex](name, formatted, firstAttr, restAttrs, seo, extra);
+  const draft = templateList[nextIndex](name, formatted, firstAttr, restAttrs, seo, extra);
   return { draft, templateIndex: nextIndex };
 }
