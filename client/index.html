@@ -2,7 +2,7 @@
 <html lang="en" class="scroll-smooth">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>QRfolio — Smart Dynamic QR Code for Businesses, Shops & Restaurants in India</title>
     <meta
       name="description"
@@ -26,8 +26,188 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <script>document.documentElement.classList.add('qf-loading')</script>
+    <noscript><style>#qf-loader{display:none!important}html.qf-loading{overflow:auto!important}</style></noscript>
+    <style>
+      /* ===== QRfolio Loader =====
+         App ready  : window.dispatchEvent(new Event('qrfolio:app-ready')) | QRfolioLoader.ready() | set window.__qrfolioReady=true before script runs
+         App failed : window.dispatchEvent(new Event('qrfolio:app-error')) | QRfolioLoader.fail()
+         Loader emits: 'qrfolio:loader-animation-end' (logo sequence finished, app may still be loading)
+                       'qrfolio:loader-done' {detail:{reason:'ready'|'error'|'timeout'}} (loader removed)
+         Safety: loader always removes itself after CFG.timeout. */
+      html.qf-loading{overflow:hidden}
+      #qf-loader{position:fixed;inset:0;z-index:2147483000;background:#0c0e11;opacity:1;transition:opacity .35s ease;contain:strict;cursor:default}
+      #qf-loader.out{opacity:0;pointer-events:none}
+      .qf-light{position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 42%,#1c2229 0%,rgba(28,34,41,0) 70%),radial-gradient(90% 90% at 50% 50%,transparent 55%,rgba(0,0,0,.5) 100%)}
+      .qf-grain{position:absolute;inset:0;opacity:.07;mix-blend-mode:overlay;
+        background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>")}
+      #qf-loader svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;visibility:hidden}
+      #qf-loader.on svg{visibility:visible}
+      @media (prefers-reduced-motion:reduce){#qf-loader{transition-duration:.15s}}
+    </style>
   </head>
   <body class="bg-[#f8fafc] text-slate-800 antialiased selection:bg-emerald-500 selection:text-white">
+    <!-- QRfolio Cinematic Animated Loader -->
+    <div id="qf-loader" role="status" aria-live="polite" aria-label="Loading QRfolio">
+      <div class="qf-light"></div>
+      <div class="qf-grain"></div>
+      <svg viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <g id="icon" transform="translate(500 280)">
+          <path id="snake" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" d=""/>
+          <rect id="core" x="-26" y="-30" width="46" height="46" rx="12" fill="#fff" opacity="0"/>
+          <path id="head" d="M-32 -16H16V32Z" fill="#B8F229" stroke="#B8F229" stroke-width="8" stroke-linejoin="round"/>
+        </g>
+        <g id="wm">
+          <text id="wt" x="0" y="0" font-family="Outfit, system-ui, sans-serif" font-weight="700" font-size="150" letter-spacing="-3" opacity="0">qrfolıo</text>
+          <g id="letters"></g>
+          <g id="dot" fill="#B8F229">
+            <rect rx="3" width="12" height="12" opacity="0"/>
+            <rect rx="3" width="12" height="12" opacity="0"/>
+            <rect rx="3" width="12" height="12" opacity="0"/>
+            <rect rx="2" width="8" height="8" opacity="0"/>
+          </g>
+        </g>
+        <text id="tag" x="500" y="432" text-anchor="middle" font-family="Outfit, system-ui, sans-serif" font-weight="400" font-size="28" letter-spacing="5" fill="#fff" fill-opacity="0">Your Business. One Scan.</text>
+        <rect id="track" x="420" y="470" width="160" height="2" rx="1" fill="#fff" opacity="0"/>
+        <rect id="fill" x="420" y="470" width="0" height="2" rx="1" fill="#B8F229" opacity="0"/>
+      </svg>
+    </div>
+
+    <script>
+    (()=>{
+      const CFG = { minShow: window.__QF_MIN_SHOW !== undefined ? window.__QF_MIN_SHOW : 6500, timeout: 12000 };
+      const L = document.getElementById('qf-loader'), root = document.documentElement;
+      if (!L) return;
+      const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let ended = false, animEnded = false, raf = 0, lastT = 0, tStart = performance.now(), t0 = 0;
+      const emit = (n, d) => window.dispatchEvent(new CustomEvent(n, { detail: d }));
+
+      function remove(reason) {
+        if (!L.parentNode) return;
+        L.remove();
+        root.classList.remove('qf-loading');
+        root.dataset.qfLoader = reason;
+        emit('qrfolio:loader-done', { reason });
+      }
+
+      function finish(reason) {
+        if (ended) return;
+        ended = true;
+        cancelAnimationFrame(raf);
+        clearTimeout(to);
+        try { fillEl.setAttribute('width', 160); } catch(e) {}
+        L.classList.add('out');
+        setTimeout(() => remove(reason), reduce ? 160 : 350);
+      }
+
+      function signal(reason) {
+        if (reason !== 'ready') return finish(reason);
+        const remaining = Math.max(0, CFG.minShow - (performance.now() - tStart));
+        setTimeout(() => finish('ready'), remaining);
+      }
+
+      const to = setTimeout(() => finish('timeout'), CFG.timeout);
+      window.addEventListener('qrfolio:app-ready', () => signal('ready'));
+      window.addEventListener('qrfolio:app-error', () => signal('error'));
+      window.QRfolioLoader = { ready: () => signal('ready'), fail: () => signal('error'), finish: () => finish('manual') };
+
+      // Allow quick skip on click or Escape
+      L.addEventListener('click', () => finish('user-skip'));
+      window.addEventListener('keydown', (e) => { if (e.key === 'Escape') finish('user-skip'); }, { once: true });
+
+      const $ = id => document.getElementById(id), clamp = x => Math.min(1, Math.max(0, x)), lerp = (a, b, t) => a + (b - a) * t;
+      const E = { io: t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2, out: t => 1 - Math.pow(1 - t, 3), out5: t => 1 - Math.pow(1 - t, 5) };
+      const NS = 'http://www.w3.org/2000/svg';
+      const D1 = "M0 3000V900C0 775 70 775 70 650C70 515 -70 515 -70 380C-70 265 40 265 40 150C40 10 0 10 0 -130";
+      const D2 = "C0 -200 170 -230 170 -90V130C170 235 84 235 84 130V-38A46 46 0 0 0 38 -84H-38A46 46 0 0 0 -84 -38V38A46 46 0 0 0 -38 84H20";
+      const OUT = "M84 20V-38A46 46 0 0 0 38 -84H-38A46 46 0 0 0 -84 -38V38A46 46 0 0 0 -38 84H20";
+      const len = d => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); return p.getTotalLength(); };
+      const snake = $('snake'), head = $('head'), core = $('core'), icon = $('icon'), wm = $('wm'), wt = $('wt'), dot = $('dot'), tag = $('tag'), track = $('track'), fillEl = $('fill'), LG = $('letters');
+      if (!snake || !head || !core || !icon || !wm || !wt || !dot || !tag || !track || !fillEl || !LG) return;
+
+      snake.setAttribute('d', D1 + D2);
+      const total = snake.getTotalLength(), P1 = len(D1), O = len(OUT);
+      snake.setAttribute('stroke-dasharray', O + ' ' + (total + O + 10));
+      let p0 = 0, iconX = 500, letters = [], dotCx = 0, dotQ = [];
+      const IY = 280, BASE = 317;
+      // timeline (ms)
+      const T = { rise: 1300, stand: 2000, trace: 2200, settle: 4200, core: 4400, slide: 4900, letters: 5000, dot: 5600, tag: 5800, end: 6500 };
+
+      function layout() {
+        const sc = Math.min(innerWidth / 1000, innerHeight / 600), hv = (innerHeight / 2) / sc + 90;
+        for (p0 = 0; p0 < P1; p0 += 8) { if (snake.getPointAtLength(p0).y <= hv) break; }
+        const w = wt.getBBox().width, all = 190 + 40 + w, start = (1000 - all) / 2;
+        iconX = start + 95;
+        wm.setAttribute('transform', 'translate(' + (start + 230) + ' ' + BASE + ')');
+        LG.textContent = ''; letters = [];
+        [...'qrfolıo'].forEach((ch, i) => {
+          const ex = wt.getExtentOfChar(i), g = document.createElementNS(NS, 'g'), t = document.createElementNS(NS, 'text');
+          for (const [k, v] of Object.entries({ x: ex.x, y: 0, 'font-family': 'Outfit, system-ui, sans-serif', 'font-weight': 700, 'font-size': 150, fill: '#fff' })) t.setAttribute(k, v);
+          t.textContent = ch; g.appendChild(t); g.setAttribute('opacity', 0); LG.appendChild(g); letters.push({ g });
+          if (i === 5) dotCx = ex.x + ex.width / 2;
+        });
+        const Q = [[0, 0], [18, 0], [0, 18], [22, 22]]; dotQ = [...dot.children];
+        dotQ.forEach((r, j) => { r.setAttribute('x', dotCx - 15 + Q[j][0]); r.setAttribute('y', -124 + Q[j][1]); });
+      }
+
+      function bar(t) {
+        const a = clamp((t - T.slide) / 500);
+        track.setAttribute('opacity', .16 * a); fillEl.setAttribute('opacity', a);
+        const pg = t < T.end ? .82 * E.out(clamp((t - T.slide) / (T.end - T.slide))) : .82 + .15 * (1 - Math.exp(-(t - T.end) / 5000));
+        fillEl.setAttribute('width', 160 * pg);
+      }
+
+      function render(t) {
+        const stand = clamp((t - T.rise) / 700), env = Math.sin(Math.PI * stand);
+        let p = t < T.stand ? lerp(p0, P1, E.out(clamp(t / T.rise))) + env * 8 : lerp(P1, total, E.io(clamp((t - T.stand) / T.trace)));
+        p = Math.min(total, Math.max(0, p));
+        snake.setAttribute('stroke-dashoffset', O - p);
+        const a = snake.getPointAtLength(Math.max(0, p - 3)), b = snake.getPointAtLength(Math.min(total, p + 3)), c = snake.getPointAtLength(p);
+        const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI + (t < T.stand ? env * Math.sin(stand * Math.PI * 2) * 9 : 0);
+        const u = E.out(clamp((t - T.settle) / 550)), s = t >= T.settle;
+        head.setAttribute('transform', 'translate(' + (s ? lerp(20, 76, u) : c.x) + ' ' + (s ? lerp(84, 60, u) : c.y) + ') rotate(' + (s ? lerp(45, 0, u) : ang + 45) + ')');
+        const k = clamp((t - T.core) / 600), ce = E.out5(k);
+        core.setAttribute('opacity', ce);
+        core.setAttribute('transform', 'translate(-3 -7) scale(' + (.6 + .4 * ce) + ') translate(3 7)');
+        icon.setAttribute('transform', 'translate(' + lerp(500, iconX, E.io(clamp((t - T.slide) / 800))) + ' ' + IY + ')');
+        letters.forEach((l, i) => {
+          const q = clamp((t - T.letters - i * 55) / 700), e = E.out5(q);
+          l.g.setAttribute('opacity', clamp(q * 2.5));
+          l.g.setAttribute('transform', 'translate(0 ' + (1 - e) * 26 + ')');
+        });
+        dotQ.forEach((r, j) => {
+          const e = E.out5(clamp((t - T.dot - j * 90) / 600)), cx = +r.getAttribute('x') + r.getAttribute('width') / 2, cy = +r.getAttribute('y') + r.getAttribute('height') / 2;
+          r.setAttribute('opacity', e);
+          r.setAttribute('transform', 'translate(' + cx + ' ' + cy + ') scale(' + (.4 + .6 * e) + ') translate(' + (-cx) + ' ' + (-cy) + ')');
+        });
+        const tg = clamp((t - T.tag) / 800), te = E.out(tg);
+        tag.setAttribute('fill-opacity', .62 * te); tag.setAttribute('transform', 'translate(0 ' + (1 - te) * 10 + ')');
+        bar(t);
+      }
+
+      function tick(n) {
+        lastT = n - t0;
+        if (lastT >= T.end && !animEnded) { animEnded = true; render(T.end); emit('qrfolio:loader-animation-end'); }
+        animEnded ? bar(lastT) : render(lastT);
+        raf = requestAnimationFrame(tick);
+      }
+
+      async function start() {
+        try { await Promise.race([document.fonts.load('700 150px Outfit'), document.fonts.load('400 28px Outfit'), new Promise(r => setTimeout(r, 1200))]); } catch(e) {}
+        if (ended) return;
+        layout();
+        L.classList.add('on');
+        if (reduce) { animEnded = true; render(T.end); emit('qrfolio:loader-animation-end'); }
+        else { t0 = performance.now(); raf = requestAnimationFrame(tick); }
+        if (window.__qrfolioReady) signal('ready');
+      }
+
+      addEventListener('resize', () => { if (!ended && L.classList.contains('on')) { layout(); render(animEnded ? T.end : lastT); } });
+      try { start(); } catch(e) { finish('error'); }
+    })();
+    </script>
+
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

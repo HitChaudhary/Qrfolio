@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Route, Routes } from "react-router-dom";
 import AdminLayout from "./components/AdminLayout";
 import DashboardLayout from "./components/DashboardLayout";
@@ -28,6 +29,29 @@ import ReviewAssistant from "./pages/ReviewAssistant";
 import Settings from "./pages/Settings";
 
 export default function App() {
+  useEffect(() => {
+    const notifyReady = () => {
+      if (typeof window !== "undefined") {
+        if (window.QRfolioLoader?.ready) {
+          window.QRfolioLoader.ready();
+        } else {
+          window.dispatchEvent(new Event("qrfolio:app-ready"));
+        }
+      }
+    };
+
+    if (document.readyState === "complete") {
+      notifyReady();
+    } else {
+      window.addEventListener("load", notifyReady, { once: true });
+      const timer = setTimeout(notifyReady, 2500);
+      return () => {
+        window.removeEventListener("load", notifyReady);
+        clearTimeout(timer);
+      };
+    }
+  }, []);
+
   return (
     <Routes>
       {/* Multi-Page Client-Side Landing Side */}
