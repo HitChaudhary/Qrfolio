@@ -14,6 +14,8 @@ import { API_BASE, api } from "../lib/api";
 import {
   generateReviewDraft,
   getCategoryAttributes,
+  getShuffledTemplateIndices,
+  shuffleArray,
   type ReviewLanguage,
 } from "../lib/reviewSuggestions";
 import { QrfolioIconMark } from "../components/QrfolioLogo";
@@ -157,7 +159,19 @@ function AssistantView({
 }) {
   const businessName = data.businessName;
   const category = link.reviewCategory || data.category || "Restaurant / Café";
-  const availableAttributes = useMemo(() => getCategoryAttributes(category), [category]);
+  const availableAttributes = useMemo(
+    () => shuffleArray(getCategoryAttributes(category)),
+    [category]
+  );
+  const shuffledTemplateOrder = useMemo<Record<ReviewLanguage, number[]>>(
+    () => ({
+      English: getShuffledTemplateIndices(category, "English"),
+      Hinglish: getShuffledTemplateIndices(category, "Hinglish"),
+      Gujarati: getShuffledTemplateIndices(category, "Gujarati"),
+      Hindi: getShuffledTemplateIndices(category, "Hindi"),
+    }),
+    [category]
+  );
 
   const [selectedAttrs, setSelectedAttrs] = useState<string[]>([]);
   const [customHighlight, setCustomHighlight] = useState<string>("");
@@ -170,11 +184,23 @@ function AssistantView({
 
   const [copied, setCopied] = useState<boolean>(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftReqSeqRef = useRef<number>(0);
+  const templateCursorRef = useRef<Record<ReviewLanguage, number>>({
+    English: 0,
+    Hinglish: 0,
+    Gujarati: 0,
+    Hindi: 0,
+  });
+  const shownDraftsRef = useRef<string[]>([]);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) {
         clearTimeout(copyTimerRef.current);
+      }
+      if (draftDebounceRef.current) {
+        clearTimeout(draftDebounceRef.current);
       }
     };
   }, []);
@@ -182,16 +208,61 @@ function AssistantView({
   // Check if customer has selected at least one tag or typed a personal mention
   const hasInput = selectedAttrs.length > 0 || customHighlight.trim().length > 0;
 
-  // Helper to re-generate draft via Gemini endpoint with local fallback
+  function recordShownDraft(text: string) {
+    const clean = text.trim();
+    if (!clean) return;
+    if (!shownDraftsRef.current.includes(clean)) {
+      shownDraftsRef.current = [...shownDraftsRef.current.slice(-19), clean];
+    }
+  }
+
+  function getVisitTemplateIndex(lang: ReviewLanguage): number {
+    const order = shuffledTemplateOrder[lang];
+    if (!order || order.length === 0) return 0;
+    const cursor = templateCursorRef.current[lang] ?? 0;
+    return order[cursor % order.length];
+  }
+
+  // Helper to re-generate draft using visit-randomized template order and Gemini endpoint
   async function updateDraft(
     attrs: string[],
     highlight: string,
     prevIdx: number,
-    lang: ReviewLanguage
+    lang: ReviewLanguage,
+    options?: { advanceTemplate?: boolean; debounceRemote?: boolean }
   ) {
+    if (draftDebounceRef.current) {
+      clearTimeout(draftDebounceRef.current);
+      draftDebounceRef.current = null;
+    }
+
     if (attrs.length === 0 && !highlight.trim()) {
+      draftReqSeqRef.current++;
       setDraft("");
       return;
+    }
+
+    if (options?.advanceTemplate) {
+      templateCursorRef.current[lang] = (templateCursorRef.current[lang] ?? 0) + 1;
+    }
+
+    const chosenIndex = getVisitTemplateIndex(lang);
+    const { draft: localDraft, templateIndex } = generateReviewDraft({
+      businessName,
+      category,
+      selectedAttributes: attrs,
+      customHighlight: highlight,
+      previousIndex: prevIdx,
+      templateIndex: chosenIndex,
+      language: lang,
+    });
+
+    setDraft(localDraft);
+    setPrevTemplateIndex(templateIndex);
+    setCopied(false);
+
+    if (options?.advanceTemplate) {
+      recordShownDraft(localDraft);
     }
 
     const langKey =
@@ -203,44 +274,49 @@ function AssistantView({
         ? "hindi"
         : "en";
 
-    try {
-      const res = await api.post<{ draft: string }>("/public/review-draft", {
-        businessName,
-        category,
-        "city/area": data.location || "",
-        profileId: data.profileId,
-        slug,
-        selectedTags: attrs,
-        personalMention: highlight.trim(),
-        improvementNote: betterFeedback.trim(),
-        language: langKey,
-      });
-      if (res.data?.draft) {
-        setDraft(res.data.draft);
-        setCopied(false);
-        return;
-      }
-    } catch (err) {
-      // Silent fallback
-    }
+    const reqSeq = ++draftReqSeqRef.current;
 
-    const { draft: newDraft, templateIndex } = generateReviewDraft({
-      businessName,
-      category,
-      selectedAttributes: attrs,
-      customHighlight: highlight,
-      previousIndex: prevIdx,
-      language: lang,
-    });
-    setDraft(newDraft);
-    setPrevTemplateIndex(templateIndex);
-    setCopied(false);
+    const syncRemoteDraft = async () => {
+      try {
+        const res = await api.post<{ draft: string }>("/public/review-draft", {
+          businessName,
+          category,
+          "city/area": data.location || "",
+          profileId: data.profileId,
+          slug,
+          selectedTags: attrs,
+          personalMention: highlight.trim(),
+          improvementNote: betterFeedback.trim(),
+          language: langKey,
+          previousDrafts: shownDraftsRef.current,
+          templateIndex: chosenIndex,
+        });
+        if (reqSeq !== draftReqSeqRef.current) return;
+        if (res.data?.draft) {
+          setDraft(res.data.draft);
+          setCopied(false);
+          if (options?.advanceTemplate) {
+            recordShownDraft(res.data.draft);
+          }
+        }
+      } catch {
+        // Keep the locally generated randomized template draft
+      }
+    };
+
+    if (options?.debounceRemote) {
+      draftDebounceRef.current = setTimeout(() => {
+        void syncRemoteDraft();
+      }, 450);
+    } else {
+      await syncRemoteDraft();
+    }
   }
 
   function handleLanguageChange(newLang: ReviewLanguage) {
     setLanguage(newLang);
     if (hasInput) {
-      updateDraft(selectedAttrs, customHighlight, prevTemplateIndex, newLang);
+      void updateDraft(selectedAttrs, customHighlight, prevTemplateIndex, newLang);
     }
   }
 
@@ -251,16 +327,20 @@ function AssistantView({
 
     setSelectedAttrs(updated);
     if (updated.length > 0 || customHighlight.trim()) {
-      updateDraft(updated, customHighlight, prevTemplateIndex, language);
+      void updateDraft(updated, customHighlight, prevTemplateIndex, language);
     } else {
+      draftReqSeqRef.current++;
       setDraft("");
     }
   }
 
   function handleGenerateAnother() {
     if (!hasInput || suggestionCount >= 3) return;
+    recordShownDraft(draft);
     setSuggestionCount((prev) => prev + 1);
-    updateDraft(selectedAttrs, customHighlight, prevTemplateIndex, language);
+    void updateDraft(selectedAttrs, customHighlight, prevTemplateIndex, language, {
+      advanceTemplate: true,
+    });
   }
 
   // Send feedback & language to server
@@ -410,11 +490,7 @@ function AssistantView({
             <button
               onClick={() => {
                 setSelectedAttrs([]);
-                if (customHighlight.trim()) {
-                  updateDraft([], customHighlight, prevTemplateIndex, language);
-                } else {
-                  setDraft("");
-                }
+                void updateDraft([], customHighlight, prevTemplateIndex, language);
               }}
               className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
             >
@@ -457,11 +533,7 @@ function AssistantView({
               type="button"
               onClick={() => {
                 setCustomHighlight("");
-                if (selectedAttrs.length > 0) {
-                  updateDraft(selectedAttrs, "", prevTemplateIndex, language);
-                } else {
-                  setDraft("");
-                }
+                void updateDraft(selectedAttrs, "", prevTemplateIndex, language);
               }}
               className="text-[11px] font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
             >
@@ -477,8 +549,11 @@ function AssistantView({
             const val = e.target.value;
             setCustomHighlight(val);
             if (val.trim() || selectedAttrs.length > 0) {
-              updateDraft(selectedAttrs, val, prevTemplateIndex, language);
+              void updateDraft(selectedAttrs, val, prevTemplateIndex, language, {
+                debounceRemote: true,
+              });
             } else {
+              draftReqSeqRef.current++;
               setDraft("");
             }
           }}

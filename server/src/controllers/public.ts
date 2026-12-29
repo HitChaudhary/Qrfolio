@@ -120,6 +120,10 @@ export async function generateReviewDraftHandler(req: Request, res: Response) {
     : [];
   const personalMention = typeof body.personalMention === "string" ? body.personalMention.trim() : "";
   const improvementNote = typeof body.improvementNote === "string" ? body.improvementNote.trim() : "";
+  const templateIndex =
+    typeof body.templateIndex === "number" && Number.isInteger(body.templateIndex) && body.templateIndex >= 0
+      ? body.templateIndex
+      : undefined;
 
   // REJECT the request with a 400 if selectedTags is empty and personalMention is empty.
   if (selectedTags.length === 0 && !personalMention) {
@@ -177,6 +181,7 @@ export async function generateReviewDraftHandler(req: Request, res: Response) {
     improvementNote,
     language,
     previousDrafts,
+    templateIndex,
   });
 
   // Store each generated draft (businessId, text, timestamp) for future similarity checks

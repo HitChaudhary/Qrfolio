@@ -1,6 +1,15 @@
 import assert from "node:assert";
 import { LINK_ICONS, normalizeUrl, urlErrorMessage } from "../src/utils/url";
-import { BUSINESS_CATEGORIES, getCategoryAttributes, generateReviewDraft } from "../../client/src/lib/reviewSuggestions";
+import {
+  BUSINESS_CATEGORIES,
+  CATEGORY_TEMPLATES,
+  getCategoryAttributes,
+  getShuffledTemplateIndices,
+  getTemplatesForCategory,
+  generateReviewDraft,
+  shuffleArray,
+} from "../../client/src/lib/reviewSuggestions";
+import { hasBannedPhrase, countSentences } from "../src/services/geminiDraft";
 
 console.log("=== RUNNING GOOGLE REVIEW ASSISTANT TESTS ===\n");
 
@@ -54,8 +63,53 @@ assert.strictEqual(BUSINESS_CATEGORIES.length, 12, "Should have 12 predefined ca
 for (const cat of expectedCategories) {
   assert.ok(BUSINESS_CATEGORIES.includes(cat as any), `Category ${cat} must be in BUSINESS_CATEGORIES`);
   const attrs = getCategoryAttributes(cat);
-  assert.ok(Array.isArray(attrs) && attrs.length >= 4, `Category ${cat} must have at least 4 experience attributes`);
+  assert.strictEqual(attrs.length, 10, `Category ${cat} must have exactly 10 experience tags`);
+  assert.strictEqual(new Set(attrs).size, 10, `Category ${cat} tags must be unique`);
 }
+
+// Verify exact requested tags for primary categories and aliases
+const expectedCafeTags = [
+  "Food Quality",
+  "Taste",
+  "Staff Behaviour",
+  "Service Speed",
+  "Ambience",
+  "Cleanliness",
+  "Pricing",
+  "Food Presentation",
+  "Menu Variety",
+  "Overall Experience",
+];
+const expectedClothingTags = [
+  "Product Quality",
+  "Fabric Quality",
+  "Collection Variety",
+  "Staff Assistance",
+  "Fitting Experience",
+  "Pricing",
+  "Store Ambience",
+  "Latest Trends",
+  "Product Availability",
+  "Overall Shopping Experience",
+];
+const expectedHotelTags = [
+  "Room Cleanliness",
+  "Staff Hospitality",
+  "Room Comfort",
+  "Food Quality",
+  "Check-in Experience",
+  "Hotel Facilities",
+  "Location",
+  "Room Service",
+  "Maintenance",
+  "Overall Stay",
+];
+assert.deepStrictEqual(getCategoryAttributes("Restaurant / Café"), expectedCafeTags);
+assert.deepStrictEqual(getCategoryAttributes("Cafe / Restaurant"), expectedCafeTags);
+assert.deepStrictEqual(getCategoryAttributes("Clothing / Fashion Store"), expectedClothingTags);
+assert.deepStrictEqual(getCategoryAttributes("Clothing Store"), expectedClothingTags);
+assert.deepStrictEqual(getCategoryAttributes("Hotel / Accommodation"), expectedHotelTags);
+assert.deepStrictEqual(getCategoryAttributes("Hotel"), expectedHotelTags);
 console.log("✓ Passed");
 
 // 4. Test Review Generation without attributes (neutral draft)
@@ -87,11 +141,74 @@ console.log("\nTest 6: Multiple attributes draft");
 const multiAttrDraft = generateReviewDraft({
   businessName: "Urban Threads",
   category: "Clothing / Fashion Store",
-  selectedAttributes: ["Collection & variety", "Fitting & quality", "Pricing & value"],
+  selectedAttributes: ["Collection Variety", "Fitting Experience", "Pricing"],
 });
 assert.ok(multiAttrDraft.draft.includes("Urban Threads"), "Draft must mention business name");
-assert.ok(multiAttrDraft.draft.toLowerCase().includes("collection & variety"), "Draft must mention attributes");
+assert.ok(multiAttrDraft.draft.toLowerCase().includes("collection variety"), "Draft must mention attributes");
 console.log("Sample multi-attribute draft:", multiAttrDraft.draft);
+console.log("✓ Passed");
+
+// 6b. Test 50-60 category templates per primary category, uniqueness, and compliance
+console.log("\nTest 6b: Primary category template collections (50-60 templates, unique, compliant)");
+for (const cat of ["Restaurant / Café", "Clothing / Fashion Store", "Hotel / Accommodation"] as const) {
+  const collection = CATEGORY_TEMPLATES[cat];
+  assert.ok(collection, `Collection must exist for ${cat}`);
+  const totalCount =
+    collection.English.length +
+    collection.Hinglish.length +
+    collection.Gujarati.length +
+    collection.Hindi.length;
+  assert.ok(
+    collection.English.length >= 50 && collection.English.length <= 60,
+    `${cat} English templates must be 50-60, got ${collection.English.length}`
+  );
+  assert.ok(
+    totalCount >= 50 && totalCount <= 60,
+    `${cat} total templates must be 50-60, got ${totalCount}`
+  );
+
+  const renderedEn = new Set<string>();
+  const sampleAttrs = getCategoryAttributes(cat).slice(0, 2);
+  for (let i = 0; i < collection.English.length; i++) {
+    const { draft } = generateReviewDraft({
+      businessName: "Sample Place",
+      category: cat,
+      selectedAttributes: sampleAttrs,
+      templateIndex: i,
+      language: "English",
+    });
+    assert.strictEqual(hasBannedPhrase(draft), false, `Banned phrase found in ${cat} EN[${i}]: ${draft}`);
+    const sc = countSentences(draft);
+    assert.ok(sc >= 1 && sc <= 4, `Sentence count out of range (1-4) in ${cat} EN[${i}]: ${sc}`);
+    renderedEn.add(draft);
+  }
+  assert.strictEqual(renderedEn.size, collection.English.length, `Duplicate template detected in ${cat}`);
+}
+console.log("✓ Passed");
+
+// 6c. Test Tag & Template Order Randomization across visits
+console.log("\nTest 6c: Tag and template randomization preserves items and varies order");
+for (const cat of ["Restaurant / Café", "Clothing / Fashion Store", "Hotel / Accommodation"]) {
+  const baseTags = getCategoryAttributes(cat);
+  const tagOrders = new Set<string>();
+  for (let v = 0; v < 8; v++) {
+    const shuffled = shuffleArray(baseTags);
+    assert.strictEqual(shuffled.length, baseTags.length, "Shuffled tags must preserve length");
+    assert.deepStrictEqual([...shuffled].sort(), [...baseTags].sort(), "Shuffled tags must preserve exact items");
+    tagOrders.add(shuffled.join("|"));
+  }
+  assert.ok(tagOrders.size > 1, `Expected randomized tag orders across visits for ${cat}`);
+
+  const baseCount = getTemplatesForCategory(cat, "English").length;
+  const templateOrders = new Set<string>();
+  for (let v = 0; v < 8; v++) {
+    const order = getShuffledTemplateIndices(cat, "English");
+    assert.strictEqual(order.length, baseCount, "Shuffled template indices must cover all templates");
+    assert.strictEqual(new Set(order).size, baseCount, "Shuffled template indices must have no duplicates");
+    templateOrders.add(order.slice(0, 5).join(","));
+  }
+  assert.ok(templateOrders.size > 1, `Expected randomized template orders across visits for ${cat}`);
+}
 console.log("✓ Passed");
 
 // 7. Test Non-consecutive template generation (Generate Another)
@@ -130,25 +247,22 @@ for (const cat of expectedCategories) {
 }
 console.log("✓ Passed for all 12 categories");
 
-// 8b. Test Custom Mention & Local SEO keywords integration
-console.log("\nTest 8b: Test custom highlight and SEO keywords integration");
+// 8b. Test Custom Mention & Category Relevance integration
+console.log("\nTest 8b: Test custom highlight and category-relevant wording");
 const seoDraft = generateReviewDraft({
   businessName: "Bean & Brew Café",
   category: "Restaurant / Café",
-  selectedAttributes: ["Food quality"],
+  selectedAttributes: ["Food Quality"],
   customHighlight: "cold brew & blueberry cheesecake",
 });
 assert.ok(seoDraft.draft.includes("Bean & Brew Café"), "Must include business name");
 assert.ok(seoDraft.draft.toLowerCase().includes("food quality"), "Must include attribute");
 assert.ok(seoDraft.draft.includes("cold brew & blueberry cheesecake"), "Must include custom highlight");
 assert.ok(
-  seoDraft.draft.includes("cafes & restaurants") ||
-    seoDraft.draft.includes("cafe & restaurant") ||
-    seoDraft.draft.includes("cafes and dining spots in the area") ||
-    seoDraft.draft.includes("cafes in town"),
-  "Must include category SEO search keywords"
+  /(meal|dine|dining|food|lunch|dinner|breakfast|brunch|coffee|snack|dish|menu|table|plates|flavors)/i.test(seoDraft.draft),
+  "Must include Cafe / Restaurant context"
 );
-console.log("Sample SEO draft with custom highlight:\n" + seoDraft.draft);
+console.log("Sample Cafe draft with custom highlight:\n" + seoDraft.draft);
 console.log("✓ Passed");
 
 // 9. Test readLink validation logic (mimicking business controller readLink)

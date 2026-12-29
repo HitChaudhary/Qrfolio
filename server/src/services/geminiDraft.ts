@@ -1,3 +1,5 @@
+import { generateCategoryFallbackDraft } from "./categoryTemplates";
+
 const getApiKey = () => (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "").trim();
 
 export const BANNED_PHRASES = [
@@ -39,6 +41,7 @@ export interface GenerateDraftParams {
   improvementNote?: string;
   language: string; // en | hinglish | gujarati | hindi
   previousDrafts?: string[];
+  templateIndex?: number;
 }
 
 export function hasBannedPhrase(text: string): boolean {
@@ -156,6 +159,20 @@ async function callGemini(userPrompt: string, apiKey: string): Promise<string> {
 
 // Deterministic rule-compliant fallback for offline / no-key execution
 export function generateLocalCompliantDraft(params: GenerateDraftParams, attempt: number): string {
+  const categoryDraft = generateCategoryFallbackDraft({
+    businessName: params.businessName,
+    category: params.category,
+    selectedTags: params.selectedTags,
+    personalMention: params.personalMention,
+    improvementNote: params.improvementNote,
+    language: params.language,
+    attempt,
+    templateIndex: params.templateIndex,
+  });
+  if (categoryDraft) {
+    return categoryDraft;
+  }
+
   const { businessName, selectedTags, personalMention, improvementNote, language } = params;
   const lang = (language || "en").toLowerCase();
   const tags = selectedTags.length > 0 ? selectedTags.join(" and ").toLowerCase() : "";

@@ -46,25 +46,49 @@ console.log("\nTest 4: Generate drafts across languages");
 const languages = ["en", "hinglish", "gujarati", "hindi"];
 
 async function runLangTests() {
-  for (const lang of languages) {
-    const result = await generateDraftWithGemini({
-      businessName: "Chai Shai Cafe",
-      category: "Restaurant / Café",
-      cityArea: "Ahmedabad",
-      selectedTags: ["Food quality"],
-      personalMention: "bun maska",
-      improvementNote: "parking",
-      language: lang,
-      previousDrafts: [],
-    });
+  for (const cat of ["Restaurant / Café", "Clothing / Fashion Store", "Hotel / Accommodation"]) {
+    for (const lang of languages) {
+      const result = await generateDraftWithGemini({
+        businessName: "Sample Business",
+        category: cat,
+        cityArea: "Ahmedabad",
+        selectedTags: ["Food Quality"],
+        personalMention: "special item",
+        improvementNote: "parking",
+        language: lang,
+        previousDrafts: [],
+      });
 
-    assert.ok(result.draft, `Draft must be generated for ${lang}`);
-    assert.strictEqual(hasBannedPhrase(result.draft), false, `No banned phrases in ${lang}`);
-    const sentences = countSentences(result.draft);
-    assert.ok(sentences >= 1 && sentences <= 4, `Sentences must be between 1 and 4 for ${lang}, got ${sentences}`);
-    console.log(`[${lang}] Draft:`, result.draft);
+      assert.ok(result.draft, `Draft must be generated for ${cat} (${lang})`);
+      assert.strictEqual(hasBannedPhrase(result.draft), false, `No banned phrases in ${cat} (${lang})`);
+      const sentences = countSentences(result.draft);
+      assert.ok(sentences >= 1 && sentences <= 4, `Sentences must be between 1 and 4 for ${cat} (${lang}), got ${sentences}`);
+      console.log(`[${cat} | ${lang}] Draft:`, result.draft);
+    }
+
+    // Verify all 50 server fallback templates for each primary category are unique & compliant
+    const serverSet = new Set<string>();
+    for (let idx = 0; idx < 50; idx++) {
+      const d = generateLocalCompliantDraft(
+        {
+          businessName: "Sample Business",
+          category: cat,
+          selectedTags: ["Food Quality", "Pricing"],
+          personalMention: "special item",
+          improvementNote: "parking",
+          language: "en",
+          templateIndex: idx,
+        },
+        0
+      );
+      assert.strictEqual(hasBannedPhrase(d), false, `No banned phrases in server ${cat}[${idx}]: ${d}`);
+      const sc = countSentences(d);
+      assert.ok(sc >= 1 && sc <= 4, `Server ${cat}[${idx}] sentences must be 1-4, got ${sc}: ${d}`);
+      serverSet.add(d);
+    }
+    assert.strictEqual(serverSet.size, 50, `Expected 50 unique server fallback templates for ${cat}`);
   }
-  console.log("✓ Passed all languages");
+  console.log("✓ Passed all categories and languages");
 }
 
 runLangTests().then(() => {

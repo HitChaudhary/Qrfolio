@@ -53,13 +53,13 @@ const FAQ_LIST: FaqItem[] = [
   },
   {
     category: "billing",
-    q: "Is there a free tier for small Indian shops and tea stalls?",
-    a: "Yes! Our Starter plan is free forever (₹0) and includes 1 dynamic QR code with unlimited customer scans and permanent routing. You can upgrade to Pro anytime for custom center logos, Level-H vector SVG exports, and Google 5-star review boosters.",
+    q: "What plans and pricing does QrFolio offer?",
+    a: "We offer two straightforward plans: ₹699/month for 1 dynamic QR code with unlimited link changes, or our 1-Year Plan at ₹999/year which includes 1 dynamic QR code, unlimited link changes, and a FREE physical QR stand for your counter or table.",
   },
   {
     category: "billing",
-    q: "Can I cancel my subscription at any time?",
-    a: "Yes. There are no contracts or cancellation penalties. If you cancel, your existing counter QR code remains functional on the free tier.",
+    q: "Can I change my links anytime without paying extra?",
+    a: "Yes! Both the ₹699/month and ₹999/year plans include unlimited link changes. You can update your WhatsApp number, daily menu, Google review link, or offers anytime from your dashboard at ₹0 extra cost.",
   },
 ];
 
