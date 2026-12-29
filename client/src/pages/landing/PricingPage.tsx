@@ -4,15 +4,15 @@ import { ArrowRight, Check, Gift, Infinity as InfinityIcon, QrCode, ShieldCheck 
 export default function PricingPage() {
   const plans = [
     {
-      name: "Monthly Plan",
-      badge: "Flexible Monthly",
+      name: "6-Month Plan",
+      badge: "6 Months",
       price: "₹699",
-      period: "per month",
+      period: "for 6 months",
       description:
-        "Ideal for shops, cafes, and businesses that want full dynamic QR control with flexible month-to-month billing.",
+        "Ideal for shops, cafes, and businesses that want full dynamic QR control for 6 months with unlimited updates.",
       highlight: false,
-      cta: "Get Monthly Plan",
-      ctaTo: "/register?plan=monthly",
+      cta: "Get 6-Month Plan",
+      ctaTo: "/register?plan=6months",
       standIncluded: false,
       features: [
         "1 Smart Dynamic QR Code",

@@ -54,12 +54,12 @@ const FAQ_LIST: FaqItem[] = [
   {
     category: "billing",
     q: "What plans and pricing does QrFolio offer?",
-    a: "We offer two straightforward plans: ₹699/month for 1 dynamic QR code with unlimited link changes, or our 1-Year Plan at ₹999/year which includes 1 dynamic QR code, unlimited link changes, and a FREE physical QR stand for your counter or table.",
+    a: "We offer two straightforward plans: ₹699 for 6 months (includes 1 dynamic QR code with unlimited link changes), or our 1-Year Plan at ₹999/year which includes 1 dynamic QR code, unlimited link changes, and a FREE physical QR stand for your counter or table.",
   },
   {
     category: "billing",
     q: "Can I change my links anytime without paying extra?",
-    a: "Yes! Both the ₹699/month and ₹999/year plans include unlimited link changes. You can update your WhatsApp number, daily menu, Google review link, or offers anytime from your dashboard at ₹0 extra cost.",
+    a: "Yes! Both the ₹699 (6-Month) and ₹999 (1-Year) plans include unlimited link changes. You can update your WhatsApp number, daily menu, Google review link, or offers anytime from your dashboard at ₹0 extra cost.",
   },
 ];
 
