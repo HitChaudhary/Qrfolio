@@ -7,6 +7,7 @@ import adminRoutes from "./routes/admin";
 import authRoutes from "./routes/auth";
 import businessRoutes from "./routes/business";
 import publicRoutes, { goRouter } from "./routes/public";
+import subscriptionRoutes from "./routes/subscription";
 
 const app = express();
 
@@ -27,6 +28,7 @@ app.get("/health", (_req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/business", businessRoutes);
+app.use("/api/subscription", subscriptionRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/public", publicRoutes);
 app.use("/api/go", goRouter);

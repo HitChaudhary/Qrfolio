@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  CreditCard,
   ExternalLink,
   LayoutDashboard,
   Link2,
@@ -24,6 +25,7 @@ const ITEMS = [
   { to: "/dashboard/qr", label: "QR Studio & Print", Icon: QrCode, end: false },
   { to: "/dashboard/analytics", label: "Scan Performance", Icon: BarChart3, end: false },
   { to: "/dashboard/business/edit", label: "Store Profile", Icon: Store, end: false },
+  { to: "/dashboard/subscription", label: "My Subscription", Icon: CreditCard, end: false },
   { to: "/dashboard/settings", label: "Account Settings", Icon: SettingsIcon, end: false },
 ];
 

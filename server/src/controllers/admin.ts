@@ -3,6 +3,7 @@ import { HydratedDocument, Types } from "mongoose";
 import { AuthRequest } from "../middleware/auth";
 import { BusinessProfile, IBusiness } from "../models/BusinessProfile";
 import { DailyStat } from "../models/DailyStat";
+import { Subscription } from "../models/Subscription";
 import { IUser, User } from "../models/User";
 import { deleteImage } from "../utils/cloudinary";
 import { dayKey } from "../utils/stats";
@@ -226,6 +227,7 @@ export async function deleteUser(req: AuthRequest, res: Response) {
   if (user.role === "admin") return fail(res, 400, "Remove this user's admin role before deleting the account");
 
   await removeBusinesses({ userId: id });
+  await Subscription.deleteOne({ userId: id });
   await User.deleteOne({ _id: id });
   res.json({ success: true, data: {} });
 }

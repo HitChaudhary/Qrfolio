@@ -140,3 +140,42 @@ export interface AdminAnalyticsData {
     owner: string | null;
   }[];
 }
+
+
+// ---------- Subscriptions ----------
+export type PlanType = "monthly" | "quarterly" | "half-yearly" | "yearly";
+export type SubscriptionStatus = "Upcoming" | "Active" | "Expired";
+
+export interface SubscriptionInfo {
+  id: string;
+  userId: string;
+  planType: PlanType;
+  planName: string;
+  durationMonths: number;
+  durationLabel: string;
+  startDate: string;
+  expiryDate: string;
+  status: SubscriptionStatus;
+  remainingDays: number;
+  daysUntilStart: number;
+  allocatedBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminSubscriptionCustomerRow {
+  customer: {
+    id: string;
+    name: string;
+    email: string;
+    isActive: boolean;
+    createdAt: string;
+  };
+  business: {
+    id: string;
+    businessName: string;
+    slug: string;
+    isActive: boolean;
+  } | null;
+  subscription: SubscriptionInfo | null;
+}

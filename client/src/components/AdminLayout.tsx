@@ -1,6 +1,7 @@
 import {
   BarChart3,
   ChevronDown,
+  CreditCard,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -23,6 +24,7 @@ const ITEMS = [
   { to: "/admin", label: "Platform Cockpit", Icon: LayoutDashboard, end: true },
   { to: "/admin/users", label: "User Directory", Icon: Users, end: false },
   { to: "/admin/businesses", label: "Business Registry", Icon: Store, end: false },
+  { to: "/admin/subscriptions", label: "Subscriptions", Icon: CreditCard, end: false },
   { to: "/admin/analytics", label: "Global Telemetry", Icon: BarChart3, end: false },
   { to: "/admin/settings", label: "System Settings", Icon: SettingsIcon, end: false },
 ];

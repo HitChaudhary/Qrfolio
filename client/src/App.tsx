@@ -8,6 +8,7 @@ import AdminAnalytics from "./pages/admin/AdminAnalytics";
 import AdminBusinessDetail from "./pages/admin/AdminBusinessDetail";
 import AdminBusinesses from "./pages/admin/AdminBusinesses";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import AdminSubscriptions from "./pages/admin/AdminSubscriptions";
 import AdminUserDetail from "./pages/admin/AdminUserDetail";
 import AdminUsers from "./pages/admin/AdminUsers";
 import Analytics from "./pages/Analytics";
@@ -27,6 +28,7 @@ import QrCode from "./pages/QrCode";
 import Register from "./pages/Register";
 import ReviewAssistant from "./pages/ReviewAssistant";
 import Settings from "./pages/Settings";
+import Subscription from "./pages/Subscription";
 
 export default function App() {
   useEffect(() => {
@@ -80,6 +82,7 @@ export default function App() {
         <Route path="links" element={<Links />} />
         <Route path="qr" element={<QrCode />} />
         <Route path="analytics" element={<Analytics />} />
+        <Route path="subscription" element={<Subscription />} />
         <Route path="settings" element={<Settings />} />
       </Route>
       <Route
@@ -95,6 +98,7 @@ export default function App() {
         <Route path="users/:id" element={<AdminUserDetail />} />
         <Route path="businesses" element={<AdminBusinesses />} />
         <Route path="businesses/:id" element={<AdminBusinessDetail />} />
+        <Route path="subscriptions" element={<AdminSubscriptions />} />
         <Route path="analytics" element={<AdminAnalytics />} />
         <Route path="settings" element={<Settings />} />
       </Route>
