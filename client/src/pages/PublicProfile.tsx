@@ -1,9 +1,14 @@
 import axios from "axios";
-import { Check, ChevronRight, MapPin, Phone, QrCode, Share2, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Clock, Phone, QrCode, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { API_BASE, api } from "../lib/api";
-import { getLinkType } from "../lib/linkTypes";
+import {
+  DAY_LABELS,
+  formatDayRange,
+  formatTime12h,
+  getBusinessOpenStatus,
+} from "../lib/businessHours";
 import { BrandLogo } from "../components/BrandLogos";
 import { QrfolioIconMark } from "../components/QrfolioLogo";
 import type { PublicProfileData } from "../lib/types";
@@ -95,15 +100,26 @@ export default function PublicProfile() {
 
 function Profile({ data, slug }: { data: PublicProfileData; slug: string }) {
   const [copied, setCopied] = useState(false);
+  const [hoursExpanded, setHoursExpanded] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(id);
+  }, []);
+
   const links = data.links.filter((l) => isSafeHref(l.url));
   const hasPhone = Boolean(data.phone && data.phone.trim());
-  const hasLocation = Boolean(data.location && data.location.trim());
+  const schedule = data.businessHours ?? [];
+  const hasHours = schedule.length > 0;
   const phoneHref = hasPhone ? data.phone!.trim().replace(/[\s-()]/g, "") : "";
-  const mapsHref = hasLocation
-    ? /^https?:\/\//i.test(data.location!.trim())
-      ? data.location!.trim()
-      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.location!.trim())}`
-    : "";
+  const openStatus = getBusinessOpenStatus(schedule, now);
+
+  const todaySummary = openStatus.isOvernightCarryover && openStatus.activeEntry
+    ? `Open until ${formatTime12h(openStatus.activeEntry.closeTime)}`
+    : openStatus.todayEntry
+    ? formatDayRange(openStatus.todayEntry)
+    : "View schedule";
 
   const handleShare = async () => {
     if (navigator.share) {
@@ -181,41 +197,116 @@ function Profile({ data, slug }: { data: PublicProfileData; slug: string }) {
         </p>
       )}
 
-      {/* Quick Actions: Call & Directions (Independent of optional links) */}
-      {(hasPhone || hasLocation) && (
-        <div className={`mt-5 w-full grid gap-2.5 ${hasPhone && hasLocation ? "grid-cols-2" : "grid-cols-1"}`}>
-          {hasPhone && (
-            <a
-              href={`tel:${phoneHref}`}
-              className="group flex items-center justify-center gap-2 rounded-2xl bg-slate-950 px-3.5 py-3 text-white shadow-xs transition-all duration-200 hover:bg-slate-800 hover:-translate-y-0.5 active:translate-y-0"
-              title={`Call ${data.phone}`}
-            >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#d4f04d] group-hover:scale-105 transition-transform">
-                <Phone size={15} />
-              </div>
-              <div className="min-w-0 text-left">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Call</span>
-                <span className="block truncate text-xs font-bold text-white sm:text-sm">{data.phone}</span>
-              </div>
-            </a>
-          )}
+      {/* Quick Actions: Call & Business Hours (Independent of optional links) */}
+      {(hasPhone || hasHours) && (
+        <div className="mt-5 w-full space-y-2.5">
+          <div className={`w-full grid gap-2.5 ${hasPhone && hasHours ? "grid-cols-2" : "grid-cols-1"}`}>
+            {hasPhone && (
+              <a
+                href={`tel:${phoneHref}`}
+                className="group flex items-center justify-center gap-2 rounded-2xl bg-slate-950 px-3.5 py-3 text-white shadow-xs transition-all duration-200 hover:bg-slate-800 hover:-translate-y-0.5 active:translate-y-0"
+                title={`Call ${data.phone}`}
+              >
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-white/10 text-[#d4f04d] group-hover:scale-105 transition-transform">
+                  <Phone size={15} />
+                </div>
+                <div className="min-w-0 text-left">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Call</span>
+                  <span className="block truncate text-xs font-bold text-white sm:text-sm">{data.phone}</span>
+                </div>
+              </a>
+            )}
 
-          {hasLocation && (
-            <a
-              href={mapsHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-center justify-center gap-2 rounded-2xl bg-white px-3.5 py-3 text-slate-950 shadow-xs border border-slate-200/90 transition-all duration-200 hover:border-slate-400 hover:bg-slate-50 hover:-translate-y-0.5 active:translate-y-0"
-              title={`Directions to ${data.location}`}
-            >
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900 group-hover:scale-105 transition-transform">
-                <MapPin size={15} />
+            {hasHours && (
+              <button
+                type="button"
+                onClick={() => setHoursExpanded((prev) => !prev)}
+                aria-expanded={hoursExpanded}
+                className="group flex items-center justify-between gap-2 rounded-2xl bg-white px-3.5 py-3 text-slate-950 shadow-xs border border-slate-200/90 transition-all duration-200 hover:border-slate-400 hover:bg-slate-50 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer"
+                title="View weekly business hours"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-900 group-hover:scale-105 transition-transform">
+                    <Clock size={15} />
+                  </div>
+                  <div className="min-w-0 text-left">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate">
+                        Business Hours
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-full px-1.5 py-0.2 text-[9px] font-black uppercase tracking-wider ${
+                          openStatus.isOpen
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-rose-100 text-rose-700"
+                        }`}
+                      >
+                        {openStatus.status}
+                      </span>
+                    </div>
+                    <span className="block truncate text-xs font-bold text-slate-900 sm:text-sm">
+                      {todaySummary}
+                    </span>
+                  </div>
+                </div>
+                <ChevronDown
+                  size={15}
+                  className={`shrink-0 text-slate-400 transition-transform duration-200 ${
+                    hoursExpanded ? "rotate-180 text-slate-900" : ""
+                  }`}
+                />
+              </button>
+            )}
+          </div>
+
+          {/* Expanded Weekly Schedule */}
+          {hasHours && hoursExpanded && (
+            <div className="w-full rounded-2xl sm:rounded-3xl bg-white p-4 sm:p-5 shadow-xs border border-slate-200/90 animate-fade-in">
+              <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-slate-100">
+                <span className="text-[11px] font-black uppercase tracking-wider text-slate-700">
+                  Weekly Schedule
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${
+                    openStatus.isOpen
+                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                      : "bg-rose-50 text-rose-700 border border-rose-200"
+                  }`}
+                >
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      openStatus.isOpen ? "bg-emerald-500 animate-pulse" : "bg-rose-500"
+                    }`}
+                  />
+                  {openStatus.isOpen ? "Open Now" : "Closed Now"}
+                </span>
               </div>
-              <div className="min-w-0 text-left">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">Directions</span>
-                <span className="block truncate text-xs font-bold text-slate-900 sm:text-sm">{data.location}</span>
-              </div>
-            </a>
+              <ul className="space-y-1.5">
+                {schedule.map((item) => {
+                  const isToday = item.day === openStatus.todayKey;
+                  return (
+                    <li
+                      key={item.day}
+                      className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs ${
+                        isToday ? "bg-slate-100 font-bold text-slate-950" : "text-slate-600 font-medium"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span>{DAY_LABELS[item.day]}</span>
+                        {isToday && (
+                          <span className="rounded-full bg-[#d4f04d] px-1.5 py-0.2 text-[9px] font-black uppercase text-slate-950">
+                            Today
+                          </span>
+                        )}
+                      </span>
+                      <span className={item.isOpen ? "text-slate-900 font-semibold" : "text-slate-400 font-semibold"}>
+                        {formatDayRange(item)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
         </div>
       )}
@@ -269,7 +360,7 @@ function Profile({ data, slug }: { data: PublicProfileData; slug: string }) {
           })}
         </ul>
       ) : (
-        !hasPhone && !hasLocation && (
+        !hasPhone && !hasHours && (
           <div className="mt-8 w-full rounded-3xl bg-white p-7 text-center text-xs sm:text-sm text-slate-500 border border-slate-200 shadow-2xs">
             No active links currently published.
           </div>

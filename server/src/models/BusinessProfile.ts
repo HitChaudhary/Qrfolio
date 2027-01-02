@@ -1,4 +1,5 @@
 import { Schema, Types, model } from "mongoose";
+import { DAYS_OF_WEEK, DayOfWeek } from "../utils/businessHours";
 
 export interface ILink {
   title: string;
@@ -11,6 +12,14 @@ export interface ILink {
   enableReviewAssistant?: boolean;
 }
 
+export interface IDayHours {
+  day: DayOfWeek;
+  isOpen: boolean;
+  openTime: string;
+  closeTime: string;
+  isOvernight?: boolean;
+}
+
 export interface IBusiness {
   userId: Types.ObjectId;
   businessName: string;
@@ -19,6 +28,7 @@ export interface IBusiness {
   slug: string;
   phone?: string;
   location?: string;
+  businessHours?: IDayHours[];
   logoUrl: string;
   logoPublicId: string;
   links: Types.DocumentArray<ILink>;
@@ -39,6 +49,17 @@ const linkSchema = new Schema<ILink>({
   enableReviewAssistant: { type: Boolean, default: false },
 });
 
+const dayHoursSchema = new Schema<IDayHours>(
+  {
+    day: { type: String, enum: DAYS_OF_WEEK, required: true },
+    isOpen: { type: Boolean, default: true },
+    openTime: { type: String, default: "09:00", trim: true },
+    closeTime: { type: String, default: "21:00", trim: true },
+    isOvernight: { type: Boolean, default: false },
+  },
+  { _id: false }
+);
+
 const businessSchema = new Schema<IBusiness>(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
@@ -48,6 +69,7 @@ const businessSchema = new Schema<IBusiness>(
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, default: "", trim: true, maxlength: 30 },
     location: { type: String, default: "", trim: true, maxlength: 200 },
+    businessHours: { type: [dayHoursSchema], default: [] },
     logoUrl: { type: String, default: "" },
     logoPublicId: { type: String, default: "" },
     links: { type: [linkSchema], default: [] },

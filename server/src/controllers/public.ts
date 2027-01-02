@@ -7,6 +7,7 @@ import { ReviewDraft } from "../models/ReviewDraft";
 import { generateDraftWithGemini } from "../services/geminiDraft";
 import { SLUG_RE } from "../utils/slug";
 import { recordClick, recordScan } from "../utils/stats";
+import { serializeBusinessHours } from "../utils/businessHours";
 
 const notAvailable = (res: Response, message = "This page is not available") =>
   res.status(404).json({ success: false, message });
@@ -18,7 +19,7 @@ export async function getPublicProfile(req: Request, res: Response) {
 
   const biz = await BusinessProfile.findOne({ slug, isActive: true })
     .populate<{ userId: IUser }>("userId", "phone location")
-    .select("businessName description category logoUrl links phone location userId");
+    .select("businessName description category logoUrl links phone location businessHours userId");
 
   if (!biz) return notAvailable(res);
 
@@ -37,6 +38,7 @@ export async function getPublicProfile(req: Request, res: Response) {
       logoUrl: biz.logoUrl,
       phone: biz.phone || biz.userId?.phone || "",
       location: biz.location || biz.userId?.location || "",
+      businessHours: serializeBusinessHours(biz.businessHours),
       links: Array.from(biz.links)
         .filter((l) => l.isActive)
         .sort((a, b) => a.position - b.position)

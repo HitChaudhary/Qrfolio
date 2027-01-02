@@ -1,3 +1,5 @@
+import type { DayHours } from "./businessHours";
+
 export interface BusinessLink {
   id: string;
   title: string;
@@ -18,6 +20,7 @@ export interface Business {
   phone?: string;
   location?: string;
   logoUrl: string;
+  businessHours?: DayHours[];
   links: BusinessLink[];
   scanCount: number;
   isActive: boolean;
@@ -40,6 +43,7 @@ export interface PublicProfileData {
   description: string;
   category: string;
   logoUrl: string;
+  businessHours?: DayHours[];
   links: PublicLink[];
 }
 

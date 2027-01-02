@@ -8,6 +8,7 @@ import { deleteImage, uploadLogoBuffer } from "../utils/cloudinary";
 import { SLUG_RE, uniqueSlug } from "../utils/slug";
 import { dayKey } from "../utils/stats";
 import { LINK_ICONS, normalizeUrl, urlErrorMessage } from "../utils/url";
+import { DayHoursInput, serializeBusinessHours, validateBusinessHours } from "../utils/businessHours";
 
 type BusinessDoc = HydratedDocument<IBusiness>;
 type Body = Record<string, unknown>;
@@ -38,6 +39,7 @@ export function serializeBusiness(b: BusinessDoc) {
     slug: b.slug,
     phone: b.phone ?? "",
     location: b.location ?? "",
+    businessHours: serializeBusinessHours(b.businessHours),
     logoUrl: b.logoUrl,
     links,
     scanCount: b.scanCount,
@@ -78,6 +80,7 @@ interface Fields {
   slug?: string;
   phone?: string;
   location?: string;
+  businessHours?: DayHoursInput[];
   isActive?: boolean;
 }
 
@@ -116,6 +119,11 @@ function readFields(body: Body, partial: boolean): { error: string } | { value: 
     if (l.length > 200) return { error: "Location must be 200 characters or fewer" };
     value.location = l;
   }
+  if (body.businessHours !== undefined) {
+    const parsedHours = validateBusinessHours(body.businessHours);
+    if ("error" in parsedHours) return { error: parsedHours.error };
+    value.businessHours = parsedHours.value;
+  }
   if (typeof body.isActive === "boolean") value.isActive = body.isActive;
   return { value };
 }
@@ -150,6 +158,7 @@ export async function createBusiness(req: AuthRequest, res: Response) {
     slug,
     phone,
     location,
+    businessHours: v.businessHours ?? [],
   });
   if (!(await saveWithSlugCheck(biz, res))) return;
   res.status(201).json({ success: true, data: { business: serializeBusiness(biz) } });
